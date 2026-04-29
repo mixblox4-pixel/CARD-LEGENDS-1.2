@@ -1,0 +1,416 @@
+﻿<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Card RPG: Legendary Alpha 1.2</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --comum: #bdc3c7; --raro: #3498db; --elite: #f39c12; --lendario: #9b59b6;
+            --bg: #0f172a; --card-bg: #1e293b; --accent: #3b82f6; --danger: #ef4444;
+        }
+
+        body { 
+            background: var(--bg); color: #f8fafc; font-family: 'Inter', sans-serif; 
+            margin: 0; display: flex; justify-content: center; min-height: 100vh;
+        }
+
+        .screen { display: none; width: 95%; max-width: 1000px; flex-direction: column; align-items: center; padding: 20px; animation: fadeIn 0.3s; }
+        .active { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Estilo Retro para Títulos */
+        h1, h2 { font-family: 'Press Start 2P', cursive; font-size: 1.2rem; color: var(--elite); text-align: center; line-height: 1.5; }
+
+        /* Seleção de Personagem */
+        .char-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; width: 100%; margin: 20px 0; }
+        .char-card { 
+            background: var(--card-bg); border: 2px solid #334155; border-radius: 12px; padding: 15px; 
+            text-align: center; cursor: pointer; transition: 0.3s;
+        }
+        .char-card:hover { border-color: var(--accent); transform: scale(1.05); }
+        .char-card.selected { border-color: var(--elite); background: #1e293b; box-shadow: 0 0 15px var(--elite); }
+
+        /* Grade de Cartas */
+        .grid-cartas { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; width: 100%; }
+        .card { 
+            background: #1e293b; border: 3px solid var(--comum); border-radius: 8px; padding: 10px; 
+            font-size: 0.8rem; text-align: center; position: relative;
+        }
+        .card.raro { border-color: var(--raro); }
+        .card.elite { border-color: var(--elite); }
+        .card.lendario { border-color: var(--lendario); animation: pulse 2s infinite; }
+
+        /* Barra de Progresso */
+        .xp-bar-container { width: 100%; background: #334155; height: 10px; border-radius: 5px; margin-top: 5px; }
+        .xp-bar { height: 100%; background: #10b981; width: 0%; transition: width 0.5s; }
+
+        /* Botões */
+        .btn { 
+            background: var(--accent); color: white; border: none; padding: 12px 20px; 
+            border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s;
+            display: flex; align-items: center; gap: 8px; margin: 5px;
+        }
+        .btn:hover { opacity: 0.8; transform: translateY(-2px); }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 500px; }
+
+        #battle-log { 
+            background: #000; color: #4ade80; padding: 15px; width: 100%; height: 120px; 
+            overflow-y: auto; border-radius: 8px; font-family: monospace; font-size: 0.85rem; border: 1px solid #334155;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen" class="screen active">
+        <h1>CARD RPG <br><span style="font-size: 0.7rem;">v1.2 ALPHA</span></h1>
+        <input type="text" id="user" placeholder="Nome do Herói" style="padding:12px; border-radius:8px; margin:10px; width:250px">
+        <input type="password" id="pass" placeholder="Senha" style="padding:12px; border-radius:8px; margin:10px; width:250px">
+        <div style="display:flex">
+            <button class="btn" onclick="auth('login')">Entrar</button>
+            <button class="btn" style="background:#475569" onclick="auth('reg')">Registrar</button>
+        </div>
+    </div>
+
+    <div id="char-selection-screen" class="screen">
+        <h2>ESCOLHA SUA CLASSE</h2>
+        <div class="char-grid" id="char-options"></div>
+        <button class="btn" onclick="confirmCharacter()" id="confirm-char-btn" style="display:none">Confirmar Escolha</button>
+    </div>
+
+    <div id="main-screen" class="screen">
+        <div style="width:100%; background:#1e293b; padding:15px; border-radius:12px; margin-bottom:20px">
+            <div style="display:flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <span id="display-class" style="color:var(--elite); font-weight:bold">---</span>
+                    <span id="display-user" style="margin-left:10px">---</span>
+                </div>
+                <div style="color:#fbbf24">💰 <span id="display-gold">0</span>g</div>
+            </div>
+            <div style="margin-top:10px">
+                <div style="display:flex; justify-content:space-between; font-size:0.7rem">
+                    <span>Nível <b id="display-lvl">1</b></span>
+                    <span>XP: <span id="display-xp-text">0/100</span></span>
+                </div>
+                <div class="xp-bar-container"><div id="display-xp-bar" class="xp-bar"></div></div>
+            </div>
+        </div>
+
+        <div class="btn-grid">
+            <button class="btn" onclick="showScreen('shop-screen')"><i data-lucide="shopping-cart"></i> Loja</button>
+            <button class="btn" style="background:#22c55e" onclick="startBattle('bot')"><i data-lucide="cpu"></i> Treino Bot</button>
+            <button class="btn" style="background:#a855f7" onclick="showScreen('pvp-lobby')"><i data-lucide="swords"></i> Arena PvP</button>
+            <button class="btn" style="background:#f97316" onclick="startBattle('tower')"><i data-lucide="castle"></i> Torre Infinita</button>
+            <button class="btn" style="background:#06b6d4" onclick="startBattle('dungeon')"><i data-lucide="skull"></i> Dungeon</button>
+            <button class="btn" style="background:#ec4899" onclick="startBattle('boss')"><i data-lucide="flame"></i> Raid Boss</button>
+            <button class="btn" style="background:#64748b" onclick="startBattle('survival')"><i data-lucide="timer"></i> Sobrevivência</button>
+            <button class="btn" style="background:#eab308" onclick="startBattle('bounty')"><i data-lucide="target"></i> Caça-Prêmio</button>
+        </div>
+
+        <h3 style="margin-top:25px">Minha Coleção (<span id="display-cards">0</span>)</h3>
+        <div id="inventory" class="grid-cartas"></div>
+        <button class="btn" onclick="logout()" style="margin-top:20px; background:#ef4444">Sair</button>
+    </div>
+
+    <div id="battle-screen" class="screen">
+        <h2 id="battle-type-name">MODO BATALHA</h2>
+        <div style="display:flex; justify-content:space-around; width:100%; margin:20px 0; background:#1e293b; padding:15px; border-radius:12px">
+            <div style="text-align:center">
+                <div id="p-name" style="font-weight:bold">Você</div>
+                <div style="width:120px; height:12px; background:#334155; border-radius:6px; margin:5px 0">
+                    <div id="p-hp" style="width:100%; height:100%; background:#ef4444; border-radius:6px"></div>
+                </div>
+                <div id="p-hp-text">100/100</div>
+            </div>
+            <div style="font-size:1.5rem; display:flex; align-items:center">VS</div>
+            <div style="text-align:center">
+                <div id="o-name" style="font-weight:bold">Oponente</div>
+                <div style="width:120px; height:12px; background:#334155; border-radius:6px; margin:5px 0">
+                    <div id="o-hp" style="width:100%; height:100%; background:#ef4444; border-radius:6px"></div>
+                </div>
+                <div id="o-hp-text">100/100</div>
+            </div>
+        </div>
+        <div id="battle-log"></div>
+        <h4 style="margin:10px 0">Escolha seu ataque:</h4>
+        <div id="battle-hand" class="grid-cartas"></div>
+    </div>
+
+    <div id="shop-screen" class="screen">
+        <h2>MERCADOR MÍSTICO</h2>
+        <div class="grid-cartas" id="shop-items">
+            </div>
+        <button class="btn" onclick="showScreen('main-screen')" style="margin-top:30px">Voltar ao Menu</button>
+    </div>
+
+    <script>
+        /* --- DADOS E CONFIGURAÇÃO --- */
+        const CLASSES = {
+            'Guerreiro': { hp: 120, atkBonus: 5, icon: 'shield' },
+            'Mago': { hp: 80, atkBonus: 15, icon: 'zap' },
+            'Arqueiro': { hp: 100, atkBonus: 10, icon: 'target' },
+            'Paladino': { hp: 150, atkBonus: 2, icon: 'heart' }
+        };
+
+        let db = JSON.parse(localStorage.getItem('rpg_v12_data')) || {};
+        let currentUser = null;
+        let selectedCharClass = null;
+        let battleState = { active: false, type: '', pHP: 100, pMaxHP: 100, oHP: 100, oMaxHP: 100, turn: true };
+
+        /* --- SISTEMA DE AUTENTICAÇÃO --- */
+        function auth(type) {
+            const u = document.getElementById('user').value;
+            const p = document.getElementById('pass').value;
+            if(u.length < 3) return alert("Nome muito curto!");
+
+            if(type === 'reg') {
+                if(db[u]) return alert("Usuário já existe!");
+                db[u] = { pass: p, char: null, gold: 150, lvl: 1, xp: 0, cards: [
+                    { name: "Soco Básico", rarity: "comum", atk: 10 }
+                ]};
+                save();
+                alert("Conta criada! Agora escolha seu personagem.");
+            }
+
+            if(!db[u] || db[u].pass !== p) return alert("Login inválido!");
+            
+            currentUser = u;
+            if(!db[u].char) {
+                showCharSelection();
+            } else {
+                loadGame();
+            }
+        }
+
+        /* --- SELEÇÃO DE PERSONAGEM --- */
+        function showCharSelection() {
+            showScreen('char-selection-screen');
+            const container = document.getElementById('char-options');
+            container.innerHTML = '';
+            Object.keys(CLASSES).forEach(c => {
+                container.innerHTML += `
+                    <div class="char-card" id="card-${c}" onclick="selectClass('${c}')">
+                        <i data-lucide="${CLASSES[c].icon}"></i>
+                        <h3>${c}</h3>
+                        <p>HP: ${CLASSES[c].hp}</p>
+                        <p>Dano: +${CLASSES[c].atkBonus}</p>
+                    </div>
+                `;
+            });
+            lucide.createIcons();
+        }
+
+        function selectClass(className) {
+            selectedCharClass = className;
+            document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById(`card-${className}`).classList.add('selected');
+            document.getElementById('confirm-char-btn').style.display = 'block';
+        }
+
+        function confirmCharacter() {
+            db[currentUser].char = selectedCharClass;
+            save();
+            loadGame();
+        }
+
+        /* --- NÚCLEO DO JOGO --- */
+        function loadGame() {
+            const user = db[currentUser];
+            document.getElementById('display-user').innerText = currentUser;
+            document.getElementById('display-class').innerText = user.char;
+            document.getElementById('display-gold').innerText = user.gold;
+            document.getElementById('display-lvl').innerText = user.lvl;
+            document.getElementById('display-cards').innerText = user.cards.length;
+            
+            // XP calc
+            const xpNext = user.lvl * 100;
+            document.getElementById('display-xp-text').innerText = `${user.xp}/${xpNext}`;
+            document.getElementById('display-xp-bar').style.width = (user.xp / xpNext * 100) + "%";
+
+            renderInventory();
+            renderShop();
+            showScreen('main-screen');
+            lucide.createIcons();
+        }
+
+        function renderInventory() {
+            const inv = document.getElementById('inventory');
+            inv.innerHTML = '';
+            db[currentUser].cards.forEach(c => {
+                inv.innerHTML += `<div class="card ${c.rarity}"><b>${c.name}</b><br>⚔️ ${c.atk}</div>`;
+            });
+        }
+
+        function renderShop() {
+            const shop = document.getElementById('shop-items');
+            const packs = [
+                { name: "Pacote Comum", price: 50, rarity: 'comum' },
+                { name: "Pacote Raro", price: 200, rarity: 'raro' },
+                { name: "Pacote Elite", price: 800, rarity: 'elite' }
+            ];
+            shop.innerHTML = packs.map(p => `
+                <div class="card ${p.rarity}">
+                    <b>${p.name}</b><br>${p.price}g<br>
+                    <button class="btn" style="font-size:0.7rem; padding:5px" onclick="buyCard('${p.rarity}', ${p.price})">COMPRAR</button>
+                </div>
+            `).join('');
+        }
+
+        function buyCard(rarity, price) {
+            if(db[currentUser].gold < price) return alert("Ouro insuficiente!");
+            db[currentUser].gold -= price;
+            const atk = rarity === 'elite' ? 50+rand(30) : rarity === 'raro' ? 25+rand(20) : 10+rand(10);
+            db[currentUser].cards.push({ name: "Carta Extra", rarity, atk });
+            save(); loadGame();
+        }
+
+        /* --- SISTEMA DE MODOS DE JOGO --- */
+        function startBattle(type) {
+            const user = db[currentUser];
+            const charStats = CLASSES[user.char];
+            
+            battleState = {
+                active: true,
+                type: type,
+                pMaxHP: charStats.hp + (user.lvl * 5),
+                oMaxHP: 100,
+                turn: true
+            };
+
+            // Configuração dos 5 Novos Modos + Originais
+            switch(type) {
+                case 'bot': 
+                    battleState.oName = "Bot de Treino";
+                    battleState.oMaxHP = 80 + (user.lvl * 2);
+                    break;
+                case 'tower': 
+                    battleState.oName = "Guardião da Torre";
+                    battleState.oMaxHP = 50 + (user.lvl * 10);
+                    break;
+                case 'dungeon':
+                    battleState.oName = "Esqueleto de Elite";
+                    battleState.oMaxHP = 150;
+                    break;
+                case 'boss':
+                    battleState.oName = "RAID: Dragão";
+                    battleState.oMaxHP = 1000;
+                    break;
+                case 'survival':
+                    battleState.oName = "Horda Sem Fim";
+                    battleState.oMaxHP = 50;
+                    break;
+                case 'bounty':
+                    battleState.oName = "Assassino Fugitivo";
+                    battleState.oMaxHP = 200;
+                    break;
+            }
+
+            battleState.pHP = battleState.pMaxHP;
+            battleState.oHP = battleState.oMaxHP;
+            
+            document.getElementById('battle-type-name').innerText = type.toUpperCase() + " MODE";
+            document.getElementById('o-name').innerText = battleState.oName;
+            updateBattleUI();
+            renderBattleHand();
+            showScreen('battle-screen');
+            logBattle("A batalha começou!");
+        }
+
+        function renderBattleHand() {
+            const hand = document.getElementById('battle-hand');
+            hand.innerHTML = '';
+            // Pega as últimas 6 cartas ou aleatórias
+            db[currentUser].cards.slice(-6).forEach(c => {
+                const div = document.createElement('div');
+                div.className = `card ${c.rarity}`;
+                div.innerHTML = `<b>${c.name}</b><br>⚔️ ${c.atk}`;
+                div.onclick = () => playerAction(c);
+                hand.appendChild(div);
+            });
+        }
+
+        function playerAction(card) {
+            if(!battleState.active || !battleState.turn) return;
+
+            const bonus = CLASSES[db[currentUser].char].atkBonus;
+            const totalDmg = card.atk + bonus;
+            
+            battleState.oHP -= totalDmg;
+            logBattle(`Você usou ${card.name} e causou ${totalDmg} de dano!`);
+            
+            if(battleState.oHP <= 0) return endBattle(true);
+            
+            battleState.turn = false;
+            updateBattleUI();
+            setTimeout(enemyAction, 800);
+        }
+
+        function enemyAction() {
+            let dmg = 5 + rand(battleState.type === 'boss' ? 40 : 15) + (db[currentUser].lvl);
+            battleState.pHP -= dmg;
+            logBattle(`${battleState.oName} atacou e causou ${dmg} de dano!`);
+            
+            if(battleState.pHP <= 0) return endBattle(false);
+            
+            battleState.turn = true;
+            updateBattleUI();
+        }
+
+        function endBattle(win) {
+            battleState.active = false;
+            if(win) {
+                const goldGained = 20 + rand(30);
+                const xpGained = 40 + rand(20);
+                db[currentUser].gold += goldGained;
+                db[currentUser].xp += xpGained;
+                alert(`Vitória! +${goldGained}g e +${xpGained}XP`);
+                checkLevelUp();
+            } else {
+                alert("Você foi derrotado!");
+            }
+            save();
+            loadGame();
+        }
+
+        function checkLevelUp() {
+            const user = db[currentUser];
+            let xpNext = user.lvl * 100;
+            while(user.xp >= xpNext && user.lvl < 100) {
+                user.xp -= xpNext;
+                user.lvl++;
+                xpNext = user.lvl * 100;
+                alert(`LEVEL UP! Você agora está no nível ${user.lvl}`);
+            }
+        }
+
+        /* --- UTILITÁRIOS --- */
+        function updateBattleUI() {
+            document.getElementById('p-hp').style.width = (battleState.pHP / battleState.pMaxHP * 100) + "%";
+            document.getElementById('p-hp-text').innerText = `${Math.max(0, battleState.pHP)}/${battleState.pMaxHP}`;
+            document.getElementById('o-hp').style.width = (battleState.oHP / battleState.oMaxHP * 100) + "%";
+            document.getElementById('o-hp-text').innerText = `${Math.max(0, battleState.oHP)}/${battleState.oMaxHP}`;
+        }
+
+        function logBattle(msg) {
+            const log = document.getElementById('battle-log');
+            log.innerHTML += `<div>> ${msg}</div>`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function rand(n) { return Math.floor(Math.random() * n); }
+        function save() { localStorage.setItem('rpg_v12_data', JSON.stringify(db)); }
+        function logout() { location.reload(); }
+
+        // Inicializar ícones na carga
+        lucide.createIcons();
+    </script>
+</body>
+</html>
